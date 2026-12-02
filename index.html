@@ -31,6 +31,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-
 .meter i,.bar i{display:block;height:100%;border-radius:inherit;transition:width .4s}
 .meter i{background:var(--lime)}.meter i.over,.bar i.over{background:var(--coral)}
 .sub{margin-top:8px!important;font-size:14px;color:#cfe3dc}
+.ver{margin-top:10px!important;font-size:12px;color:#cfe3dc;text-align:right;font-variant-numeric:tabular-nums}
+.ver button{margin-left:8px;padding:4px 10px;min-height:32px;border:1px solid #cfe3dc;border-radius:8px;background:transparent;color:#fff;font:600 12px Inter,sans-serif;cursor:pointer}
 .next{margin-top:14px!important;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.09);font-size:15px}
 .tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 .tabs .wrap{display:flex;gap:2px;overflow-x:auto}
@@ -105,6 +107,7 @@ body.off .tabs,body.off .top .next,body.off .top .lbl,body.off .top .big,body.of
   <div class="meter"><i id="wkBar" style="width:0"></i></div>
   <p class="sub" id="wkSub">Cargando…</p>
   <p class="next" id="next">Cargando el plan…</p>
+  <p class="ver" id="ver"></p>
 </div></header>
 <div class="wrap"><div id="alerts"></div><p class="status" id="status" role="status">Cargando tus datos…</p></div>
 <nav class="tabs" aria-label="Secciones"><div class="wrap"><a href="#hoy">Hoy</a><a href="#plan">Plan</a><a href="#deudas">Deudas</a><a href="#gastos">Gastos</a><a href="#ajustes">Ajustes</a></div></nav>
@@ -208,6 +211,8 @@ body.off .tabs,body.off .top .next,body.off .top .lbl,body.off .top .big,body.of
 <div id="toast" role="status"><span id="tMsg"></span><button id="tUndo" hidden>Deshacer</button></div>
 <script>
 {
+// Versión de la app. Al publicar un cambio, sube APP_V y APP_FECHA aquí y en version.json.
+const APP_V='1.3',APP_FECHA='2026-12-02T05:30:00-05:00';
 const DEF={ingreso:0,prima:0,primaReal:null,dic:{mes:'',total:0,reserva:0},
  cats:{arriendo:0,datos:0,internet:0,mascota:0,transporte:0,entretenimiento:0,otros:0},
  bancBaseEne:0,nuEne:0,bancFeb:0,nuFeb:0,bancTrasFeb:0,nuTrasFeb:0,tasaBanc:0,tasaNu:0,manejo:0,colchonMeta:0,
@@ -411,6 +416,15 @@ document.addEventListener('change',async e=>{const s=e.target.closest('[data-cat
   toast('Quedó en '+CL[nueva]+'.',()=>{sug=null;render();return q(()=>api('cambiarCategoria',id,antes))})}
  else{const x=gastos.find(y=>y.id===id);if(x&&x.cat===nueva){x.cat=antes;render()}}});
 
+function fVer(iso){const d=new Date(iso);return isNaN(d)?'':`${d.getDate()} ${MN[d.getMonth()]} ${d.getFullYear()}, ${d.toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'})}`}
+function verTxt(nueva){const v=$('#ver'),base=`Versión ${APP_V} · ${fVer(APP_FECHA)}`;
+ if(!nueva){v.textContent=base;return}
+ v.innerHTML=`Versión ${esc(APP_V)} · hay una nueva (${esc(nueva)})<button type="button" id="btnAct">Actualizar</button>`}
+const mayor=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
+async function revisarVersion(){try{const j=await (await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json();
+ verTxt(j&&typeof j.v==='string'&&/^\d+(\.\d+){0,3}$/.test(j.v)&&mayor(j.v,APP_V)?j.v:null)}catch(e){verTxt(null)}}
+document.addEventListener('click',e=>{if(e.target.id==='btnAct')location.reload()});
+
 const VIEWS=['hoy','plan','deudas','gastos','ajustes'];
 function route(){const off=!conn();document.body.classList.toggle('off',off);$('#v-conectar').hidden=!off;const h=location.hash.slice(1),v=off?'':VIEWS.includes(h)?h:'hoy';VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);
  document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v)&&a.setAttribute('aria-current','page'));if(v==='deudas')requestAnimationFrame(draw)}
@@ -436,9 +450,9 @@ $('#fCon').addEventListener('submit',async e=>{e.preventDefault();const c=leerCo
  finally{b.disabled=false;b.textContent='Conectar'}});
 $('#btnDes').addEventListener('click',e=>{const b=e.currentTarget;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Toca otra vez para desconectar';setTimeout(()=>{b.dataset.armed='';b.textContent='Desconectar este dispositivo'},3000);return}
  try{localStorage.removeItem(KEY)}catch(x){}gastos=[];saldos=[];colchon=[];pasos={};reglas={};sug=null;canWrite=false;route();render()});
-$('#gFecha').value=hoy();$('#sFecha').value=hoy();chips();render();route();if(conn())load();else status('');
+$('#gFecha').value=hoy();$('#sFecha').value=hoy();verTxt(null);revisarVersion();chips();render();route();if(conn())load();else status('');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&conn())load()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;revisarVersion();if(conn())load()});
 }
 </script>
 </body>
