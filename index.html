@@ -58,7 +58,10 @@ input.amt{font:700 26px "Inter Tight",Inter,sans-serif;font-variant-numeric:tabu
 .mut{color:var(--mut);font-size:14px}
 ul.list{list-style:none;margin:0;padding:0}
 .list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.list .d{font-size:13px;color:var(--mut)}.nu{color:var(--coral);font-weight:600}
+.list .d{font-size:13px;color:var(--mut)}
+.list .l1{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
+.catsel{width:auto;field-sizing:content;max-width:100%;min-height:40px;margin:0 0 0 -9px;padding:6px 2px 6px 4px;border:1px solid transparent;border-radius:8px;background:transparent;font-weight:700;cursor:pointer}
+.catsel:hover{border-color:var(--line)}.catsel:disabled{cursor:default;opacity:1}.nu{color:var(--coral);font-weight:600}
 .alert{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:var(--warn);color:var(--warnk);font-size:15px}
 .route{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:22px 0 6px}
 .route .ln,.route .fill{position:absolute;left:10%;top:15px;height:6px;border-radius:3px;background:var(--line)}
@@ -278,7 +281,7 @@ function renderTop(){const s=semana(hoy()),neg=s.queda<0,big=$('#wkLeft'),bar=$(
  if(p.colEne<0&&m<=shift(cfg.dic.mes,1))al.push(`Con estas cifras enero no cierra: faltan ${fmt(-p.colEne)}. Revisa el presupuesto o la prima en Ajustes.`);
  $('#alerts').innerHTML=al.map(a=>`<p class="alert">${esc(a)}</p>`).join('')}
 
-const li=(g,del=true)=>`<li><div><strong>${esc(CL[g.cat])}</strong>${g.nota?' · '+esc(g.nota):''}<div class="d">${fCorta(g.fecha)} · <span class="${g.medio==='nu'?'nu':''}">${esc(ML[g.medio])}</span>${g.origen==='correo'?' · <span class="gm">desde Gmail</span>':''}</div></div><span class="num">${fmt(g.valor)}</span>${del?`<button class="ghost" data-del="${esc(g.id)}">Borrar</button>`:'<span></span>'}</li>`;
+const li=(g,del=true)=>`<li><div><div class="l1"><select class="catsel" data-cat="${esc(g.id)}" aria-label="Categoría de ${esc(g.nota||'este gasto')}, ${fmt(g.valor)}" ${canWrite?'':'disabled'}>${CATS.map(([k,n])=>`<option value="${k}" ${k===g.cat?'selected':''}>${esc(n)}</option>`).join('')}</select>${g.nota?`<span>${esc(g.nota)}</span>`:''}</div><div class="d">${fCorta(g.fecha)} · <span class="${g.medio==='nu'?'nu':''}">${esc(ML[g.medio])}</span>${g.origen==='correo'?' · <span class="gm">desde Gmail</span>':''}</div></div><span class="num">${fmt(g.valor)}</span>${del?`<button class="ghost" data-del="${esc(g.id)}">Borrar</button>`:'<span></span>'}</li>`;
 function catBars(m){const b=budget(m),mes=gastos.filter(g=>ym(g.fecha)===m);
  if(b.modo==='total'){const t=sum(mes);return`<div class="cat"><div class="h"><strong>Total del mes</strong><span class="num">${fmt(t)} de ${fmt(b.total)}</span></div><div class="bar"><i class="${t>b.total?'over':''}" style="width:${Math.min(100,t/b.total*100)}%"></i></div></div>`+
   CATS.map(([k,n])=>{const v=sum(mes.filter(g=>g.cat===k));return v?`<div class="cat"><div class="h"><span>${n}</span><span class="num">${fmt(v)}</span></div></div>`:''}).join('')+`<p class="mut">Incluye ${fmt(b.reserva)} de reserva para imprevistos, que no entra en las semanas.</p>`}
@@ -385,6 +388,13 @@ document.addEventListener('click',async e=>{const t=e.target;
  const ps=t.closest('[data-paso]');if(ps){const id=ps.dataset.paso,next={...pasos};if(ps.checked)next[id]={hecho:true,fecha:hoy()};else delete next[id];pasos=next;render();q(()=>api('marcarPaso',id,!!ps.checked));return}
  if(t.id==='tUndo'&&undoFn){const f=undoFn;undoFn=null;$('#toast').classList.remove('on');f();return}
  if(t.id==='mPrev'){vMes=shift(vMes,-1);renderGastos()}if(t.id==='mNext'){vMes=shift(vMes,1);renderGastos()}});
+
+document.addEventListener('change',async e=>{const s=e.target.closest('[data-cat]');if(!s)return;
+ const id=s.dataset.cat,g=gastos.find(x=>x.id===id),nueva=s.value;if(!g||!CL[nueva]||g.cat===nueva)return;
+ if(!canWrite){s.value=g.cat;return toast('Todavía están cargando tus datos.')}
+ const antes=g.cat;g.cat=nueva;render();
+ if(await q(()=>api('cambiarCategoria',id,nueva)))toast('Quedó en '+CL[nueva]+'.',()=>q(()=>api('cambiarCategoria',id,antes)));
+ else{const x=gastos.find(y=>y.id===id);if(x&&x.cat===nueva){x.cat=antes;render()}}});
 
 const VIEWS=['hoy','plan','deudas','gastos','ajustes'];
 function route(){const off=!conn();document.body.classList.toggle('off',off);$('#v-conectar').hidden=!off;const h=location.hash.slice(1),v=off?'':VIEWS.includes(h)?h:'hoy';VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);

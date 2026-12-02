@@ -1,5 +1,5 @@
 /* Tarjetas en cero: guarda la app para que abra rápido. Los datos nunca se guardan aquí. */
-const CACHE = 'tec-v1';
+const CACHE = 'tec-v2';
 const BASE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './favicon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
