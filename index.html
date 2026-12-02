@@ -61,7 +61,9 @@ ul.list{list-style:none;margin:0;padding:0}
 .list .d{font-size:13px;color:var(--mut)}
 .list .l1{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
 .catsel{width:auto;field-sizing:content;max-width:100%;min-height:40px;margin:0 0 0 -9px;padding:6px 2px 6px 4px;border:1px solid transparent;border-radius:8px;background:transparent;font-weight:700;cursor:pointer}
-.catsel:hover{border-color:var(--line)}.catsel:disabled{cursor:default;opacity:1}.nu{color:var(--coral);font-weight:600}
+.catsel:hover{border-color:var(--line)}
+.list .sug{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 12px;border-radius:10px;background:var(--card);font-size:15px}
+.sug p{flex:1 1 220px;margin:0}.sug .si{background:var(--acc);color:var(--on);border-color:var(--acc)}.catsel:disabled{cursor:default;opacity:1}.nu{color:var(--coral);font-weight:600}
 .alert{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:var(--warn);color:var(--warnk);font-size:15px}
 .route{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:22px 0 6px}
 .route .ln,.route .fill{position:absolute;left:10%;top:15px;height:6px;border-radius:3px;background:var(--line)}
@@ -196,6 +198,9 @@ body.off .tabs,body.off .top .next,body.off .top .lbl,body.off .top .big,body.of
     <button class="btn">Guardar ajustes</button>
   </form>
   <p class="mut">Los saldos de las tarjetas se actualizan en Deudas. Los pagos del plan se marcan en Plan.</p>
+  <h2>Comercios con categoría fija</h2>
+  <p class="mut">Las compras de Gmail en estos comercios llegan con la categoría que elegiste.</p>
+  <ul class="list" id="reglas"></ul>
   <h2>Este dispositivo</h2>
   <button class="ghost" id="btnDes" type="button">Desconectar este dispositivo</button>
 </section>
@@ -213,7 +218,7 @@ const CL=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
 const MEDIOS=[['efectivo','Efectivo o débito'],['bancolombia','Tarjeta 1'],['nu','Tarjeta 2']];const ML=Object.fromEntries(MEDIOS);
 const MN=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const MNL=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-let cfg=structuredClone(DEF),raw=null,gastos=[],saldos=[],colchon=[],pasos={},db=null,canWrite=false,vMes=null,undoFn=null,tT=0,chain=Promise.resolve();
+let cfg=structuredClone(DEF),raw=null,gastos=[],reglas={},sug=null,saldos=[],colchon=[],pasos={},db=null,canWrite=false,vMes=null,undoFn=null,tT=0,chain=Promise.resolve();
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>(n<0?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('es-CO');
@@ -243,6 +248,7 @@ function cleanCfg(d){const c=structuredClone(DEF);if(!d)return c;
   .map(s=>({id:s.id,m:s.m,t:s.t.slice(0,120),v:VK.includes(s.v)?s.v:null,e:!!s.e,l:typeof s.l==='string'?s.l.slice(0,40):''}));
  return c}
 const cleanG=(id,d)=>({id,fecha:okF(d.fecha)?d.fecha:hoy(),cat:CL[d.cat]?d.cat:'otros',medio:ML[d.medio]?d.medio:'efectivo',valor:Math.max(0,num(d.valor)),nota:String(d.nota??'').replace(/^'/,'').slice(0,80),creado:num(d.creado),origen:d.origen==='correo'?'correo':'manual',correoId:String(d.correoId??'')});
+const normC=s=>String(s??'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z]+/g,' ').trim().slice(0,60).trim();
 const byDate=(a,b)=>b.fecha.localeCompare(a.fecha)||b.creado-a.creado;
 
 function budget(m){if(m===cfg.dic.mes)return{modo:'total',total:cfg.dic.total,reserva:cfg.dic.reserva,sem:(cfg.dic.total-cfg.dic.reserva)/4};
@@ -281,7 +287,7 @@ function renderTop(){const s=semana(hoy()),neg=s.queda<0,big=$('#wkLeft'),bar=$(
  if(p.colEne<0&&m<=shift(cfg.dic.mes,1))al.push(`Con estas cifras enero no cierra: faltan ${fmt(-p.colEne)}. Revisa el presupuesto o la prima en Ajustes.`);
  $('#alerts').innerHTML=al.map(a=>`<p class="alert">${esc(a)}</p>`).join('')}
 
-const li=(g,del=true)=>`<li><div><div class="l1"><select class="catsel" data-cat="${esc(g.id)}" aria-label="Categoría de ${esc(g.nota||'este gasto')}, ${fmt(g.valor)}" ${canWrite?'':'disabled'}>${CATS.map(([k,n])=>`<option value="${k}" ${k===g.cat?'selected':''}>${esc(n)}</option>`).join('')}</select>${g.nota?`<span>${esc(g.nota)}</span>`:''}</div><div class="d">${fCorta(g.fecha)} · <span class="${g.medio==='nu'?'nu':''}">${esc(ML[g.medio])}</span>${g.origen==='correo'?' · <span class="gm">desde Gmail</span>':''}</div></div><span class="num">${fmt(g.valor)}</span>${del?`<button class="ghost" data-del="${esc(g.id)}">Borrar</button>`:'<span></span>'}</li>`;
+const li=(g,del=true)=>`<li><div><div class="l1"><select class="catsel" data-cat="${esc(g.id)}" aria-label="Categoría de ${esc(g.nota||'este gasto')}, ${fmt(g.valor)}" ${canWrite?'':'disabled'}>${CATS.map(([k,n])=>`<option value="${k}" ${k===g.cat?'selected':''}>${esc(n)}</option>`).join('')}</select>${g.nota?`<span>${esc(g.nota)}</span>`:''}</div><div class="d">${fCorta(g.fecha)} · <span class="${g.medio==='nu'?'nu':''}">${esc(ML[g.medio])}</span>${g.origen==='correo'?' · <span class="gm">desde Gmail</span>':''}</div></div><span class="num">${fmt(g.valor)}</span>${del?`<button class="ghost" data-del="${esc(g.id)}">Borrar</button>`:'<span></span>'}${sug&&sug.id===g.id?`<div class="sug"><p>¿Las próximas compras en ${esc(sug.nombre)} también van a ${esc(CL[sug.cat])}?</p><button class="ghost si" data-rec="${esc(g.id)}">Sí, siempre</button><button class="ghost" data-norec>No</button></div>`:''}</li>`;
 function catBars(m){const b=budget(m),mes=gastos.filter(g=>ym(g.fecha)===m);
  if(b.modo==='total'){const t=sum(mes);return`<div class="cat"><div class="h"><strong>Total del mes</strong><span class="num">${fmt(t)} de ${fmt(b.total)}</span></div><div class="bar"><i class="${t>b.total?'over':''}" style="width:${Math.min(100,t/b.total*100)}%"></i></div></div>`+
   CATS.map(([k,n])=>{const v=sum(mes.filter(g=>g.cat===k));return v?`<div class="cat"><div class="h"><span>${n}</span><span class="num">${fmt(v)}</span></div></div>`:''}).join('')+`<p class="mut">Incluye ${fmt(b.reserva)} de reserva para imprevistos, que no entra en las semanas.</p>`}
@@ -334,7 +340,9 @@ function renderAj(){const key=JSON.stringify(cfg);if(key===ajKey||(document.acti
  $('#ajDic').value=cfg.dic.total.toLocaleString('es-CO');$('#ajRes').value=cfg.dic.reserva.toLocaleString('es-CO');$('#ajIng').value=cfg.ingreso.toLocaleString('es-CO');
  $('#ajPri').value=cfg.primaReal==null?'':cfg.primaReal.toLocaleString('es-CO');$('#ajPri').placeholder='Estimada: '+fmt(cfg.prima)}
 
-function render(){renderTop();renderHoy();renderPlan();renderDeudas();renderGastos();renderAj();
+function renderReglas(){const k=Object.keys(reglas).sort();
+ $('#reglas').innerHTML=k.length?k.map(c=>`<li><div><strong>${esc(c)}</strong><div class="d">${esc(CL[reglas[c]])}</div></div><span></span><button class="ghost" data-delreg="${esc(c)}">Quitar</button></li>`).join(''):'<li class="mut">Todavía no tienes. Cuando cambies la categoría de una compra de Gmail, la app te pregunta si quieres guardarla para ese comercio.</li>'}
+function render(){renderTop();renderHoy();renderPlan();renderDeudas();renderGastos();renderAj();renderReglas();
  document.querySelectorAll('form:not(#fCon) button').forEach(b=>b.disabled=!canWrite)}
 
 function chips(){const f=$('#gFecha').value||hoy();
@@ -385,6 +393,11 @@ document.addEventListener('click',async e=>{const t=e.target;
   const[col,id]=del.dataset.del?['gastos',del.dataset.del]:del.dataset.delcol?['colchon',del.dataset.delcol]:['saldos',del.dataset.delsal];
   const src=col==='gastos'?gastos:col==='colchon'?colchon:saldos,item=src.find(x=>x.id===id);if(!item)return;const{id:_,...data}=item;
   if(await w(()=>api('borrar',COL[col],id)))toast('Borrado.',()=>w(()=>api('agregar',COL[col],data)));return}
+ const rc=t.closest('[data-rec]');if(rc&&sug&&sug.id===rc.dataset.rec){const x=sug;sug=null;render();
+  if(await q(()=>api('recordarComercio',x.id,x.cat)))toast(`Listo. Las próximas compras en ${x.nombre} llegan como ${CL[x.cat]}.`);return}
+ if(t.closest('[data-norec]')){sug=null;render();return}
+ const dr=t.closest('[data-delreg]');if(dr){if(dr.dataset.armed!=='1'){dr.dataset.armed='1';dr.textContent='¿Seguro?';setTimeout(()=>{if(dr.isConnected){dr.dataset.armed='';dr.textContent='Quitar'}},3000);return}
+  const c=dr.dataset.delreg;if(await q(()=>api('borrarRegla',c)))toast('Quitado. Ese comercio vuelve a las reglas generales.');return}
  const ps=t.closest('[data-paso]');if(ps){const id=ps.dataset.paso,next={...pasos};if(ps.checked)next[id]={hecho:true,fecha:hoy()};else delete next[id];pasos=next;render();q(()=>api('marcarPaso',id,!!ps.checked));return}
  if(t.id==='tUndo'&&undoFn){const f=undoFn;undoFn=null;$('#toast').classList.remove('on');f();return}
  if(t.id==='mPrev'){vMes=shift(vMes,-1);renderGastos()}if(t.id==='mNext'){vMes=shift(vMes,1);renderGastos()}});
@@ -393,7 +406,9 @@ document.addEventListener('change',async e=>{const s=e.target.closest('[data-cat
  const id=s.dataset.cat,g=gastos.find(x=>x.id===id),nueva=s.value;if(!g||!CL[nueva]||g.cat===nueva)return;
  if(!canWrite){s.value=g.cat;return toast('Todavía están cargando tus datos.')}
  const antes=g.cat;g.cat=nueva;render();
- if(await q(()=>api('cambiarCategoria',id,nueva)))toast('Quedó en '+CL[nueva]+'.',()=>q(()=>api('cambiarCategoria',id,antes)));
+ if(await q(()=>api('cambiarCategoria',id,nueva))){const k=normC(g.nota);
+  sug=g.origen==='correo'&&k&&reglas[k]!==nueva?{id,cat:nueva,k,nombre:g.nota}:null;render();
+  toast('Quedó en '+CL[nueva]+'.',()=>{sug=null;render();return q(()=>api('cambiarCategoria',id,antes))})}
  else{const x=gastos.find(y=>y.id===id);if(x&&x.cat===nueva){x.cat=antes;render()}}});
 
 const VIEWS=['hoy','plan','deudas','gastos','ajustes'];
@@ -404,6 +419,7 @@ window.addEventListener('hashchange',route);
 async function load(){try{const d=await api('getData');raw=d.cfg;cfg=cleanCfg(d.cfg);
  pasos={};const ps=d.pasos||{};for(const k in ps)if(ps[k]&&typeof ps[k]==='object')pasos[k]={hecho:true,fecha:String(ps[k].fecha||'')};
  gastos=(d.gastos||[]).map(x=>cleanG(String(x.id),x));
+ reglas={};const rg=d.reglas&&typeof d.reglas==='object'?d.reglas:{};for(const k in rg)if(/^[A-Z ]{1,60}$/.test(k)&&CL[rg[k]])reglas[k]=rg[k];
  saldos=(d.saldos||[]).map(x=>({id:String(x.id),fecha:okF(x.fecha)?x.fecha:hoy(),banc:Math.max(0,num(x.banc)),nu:Math.max(0,num(x.nu)),creado:num(x.creado)}));
  colchon=(d.colchon||[]).map(x=>({id:String(x.id),fecha:okF(x.fecha)?x.fecha:hoy(),valor:num(x.valor),nota:String(x.nota??'').replace(/^'/,'').slice(0,60),creado:num(x.creado)}));
  const et=cfg.etiquetas;if(ML.bancolombia!==et.bancolombia||ML.nu!==et.nu){ML.bancolombia=MEDIOS[1][1]=et.bancolombia;ML.nu=MEDIOS[2][1]=et.nu;const sc=document.querySelector('input[name=cat]:checked')?.value;chips();if(sc){const r=document.querySelector(`input[name=cat][value=${sc}]`);if(r)r.checked=true}}
@@ -419,7 +435,7 @@ $('#fCon').addEventListener('submit',async e=>{e.preventDefault();const c=leerCo
  catch(x){$('#cErr').textContent=/Clave no v/.test(x.message)?'La clave no coincide. Saca un código nuevo en Apps Script.':'No se pudo conectar. Revisa tu internet e intenta otra vez.'}
  finally{b.disabled=false;b.textContent='Conectar'}});
 $('#btnDes').addEventListener('click',e=>{const b=e.currentTarget;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Toca otra vez para desconectar';setTimeout(()=>{b.dataset.armed='';b.textContent='Desconectar este dispositivo'},3000);return}
- try{localStorage.removeItem(KEY)}catch(x){}gastos=[];saldos=[];colchon=[];pasos={};canWrite=false;route();render()});
+ try{localStorage.removeItem(KEY)}catch(x){}gastos=[];saldos=[];colchon=[];pasos={};reglas={};sug=null;canWrite=false;route();render()});
 $('#gFecha').value=hoy();$('#sFecha').value=hoy();chips();render();route();if(conn())load();else status('');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&conn())load()});
